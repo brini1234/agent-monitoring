@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tableau de bord KPI de l'agent</title>
+<style>
+:root{--bg:#fbfbfd;--card:#fff;--ink:#1d1a2f;--mute:#625f78;--line:#e3e1ee;--accent:#6b4fc4;--ok:#1f8a5b;--bad:#c0392b;--warn:#b86e00}
+@media (prefers-color-scheme:dark){:root{--bg:#14121f;--card:#1d1a2e;--ink:#efedf8;--mute:#a7a3c0;--line:#322e4a;--accent:#a590f0;--ok:#4cc38a;--bad:#ef6f61;--warn:#e8a33d}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,sans-serif}
+main{max-width:1000px;margin:0 auto;padding:32px 20px 48px}
+h1{font-size:1.7rem;margin:0 0 4px}
+h2{font-size:1.05rem;margin:32px 0 12px}
+.sub{color:var(--mute);margin:0 0 24px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px}
+.tile b{display:block;font-size:2rem;line-height:1.1;color:var(--accent)}
+.tile span{display:block;font-weight:600;margin-top:6px}
+.tile small{color:var(--mute)}
+.row{display:grid;grid-template-columns:minmax(150px,260px) 1fr 52px;gap:10px;align-items:center;margin:8px 0}
+.bar{height:14px;background:var(--line);border-radius:7px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent)}
+.bar i.ok{background:var(--ok)} .bar i.bad{background:var(--bad)}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;background:var(--card);border:1px solid var(--line)}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{color:var(--mute);font-weight:600;font-size:.9rem}
+.pill{padding:2px 8px;border-radius:10px;font-size:.85rem;font-weight:600}
+.pill.ok{color:var(--ok);border:1px solid var(--ok)} .pill.bad{color:var(--bad);border:1px solid var(--bad)}
+.note{color:var(--mute);font-size:.9rem}
+</style>
+</head>
+<body>
+<main>
+  <h1>Tableau de bord KPI de l'agent</h1>
+  <p class="sub" id="sub"></p>
+  <div class="tiles" id="tiles"></div>
+
+  <h2>Objectifs atteints à la dernière itération de chaque exécution</h2>
+  <div id="goals"></div>
+
+  <h2>Itérations par exécution</h2>
+  <div id="iters"></div>
+  <p class="note">Vert : objectifs atteints. Rouge : limite d'itérations atteinte sans succès.</p>
+
+  <h2>Détail des itérations</h2>
+  <div class="scroll"><table id="tbl"></table></div>
+</main>
+<script>
+const D = /*__DATA__*/null;
+const recs = D.records, runs = {};
+recs.forEach(r => (runs[r.run_id] = runs[r.run_id] || []).push(r));
+const ids = Object.keys(runs).map(Number).sort((a, b) => a - b);
+const finals = ids.map(i => runs[i][runs[i].length - 1]);
+const ok = finals.filter(f => f.all_goals_met);
+const pct = x => Math.round(x * 100) + " %";
+const sum = (a, f) => a.reduce((s, x) => s + f(x), 0);
+const attain = ids.length ? ok.length / ids.length : 0;
+const iters = ok.length ? sum(ok, f => f.iteration) / ok.length : null;
+const pass = sum(recs, r => r.tests_passed) / Math.max(1, sum(recs, r => r.tests_total));
+const agree = sum(recs, r => r.judge_agrees ? 1 : 0) / Math.max(1, recs.length);
+const sim = recs.some(r => r.simulated);
+document.getElementById("sub").textContent =
+  ids.length + " exécutions, " + recs.length + " itérations, limite de " + D.max_iterations +
+  " itérations" + (sim ? " (données simulées)" : "");
+const tile = (v, t, s) => `<div class="tile"><b>${v}</b><span>${t}</span><small>${s}</small></div>`;
+document.getElementById("tiles").innerHTML =
+  tile(pct(attain), "Goal attainment", "exécutions qui atteignent tous les objectifs dans la limite") +
+  tile(iters === null ? "n/a" : iters.toFixed(1), "Iterations to success", "moyenne sur les exécutions réussies") +
+  tile(pct(pass), "Test pass rate", "tests exécutables réussis, toutes itérations") +
+  tile(pct(agree), "Judge–test agreement", "le verdict True/False du juge égale le résultat des tests");
+document.getElementById("goals").innerHTML = D.goals.map(g => {
+  const v = finals.length ? finals.filter(f => f.goals[g]).length / finals.length : 0;
+  return `<div class="row"><span>${g}</span><div class="bar"><i style="width:${v * 100}%"></i></div><span class="num">${pct(v)}</span></div>`;
+}).join("");
+document.getElementById("iters").innerHTML = ids.map((id, k) => {
+  const f = finals[k];
+  return `<div class="row"><span>Exécution ${id}</span><div class="bar"><i class="${f.all_goals_met ? "ok" : "bad"}" style="width:${f.iteration / D.max_iterations * 100}%"></i></div><span class="num">${f.iteration}/${D.max_iterations}</span></div>`;
+}).join("");
+const mark = b => `<span class="pill ${b ? "ok" : "bad"}">${b ? "True" : "False"}</span>`;
+document.getElementById("tbl").innerHTML =
+  "<tr><th>Exécution</th><th>Itération</th><th>Objectifs</th><th>Tests</th><th>Verdict du juge</th><th>Tests complets</th><th>Accord</th><th>Jetons</th><th>Secondes</th></tr>" +
+  recs.map(r => `<tr><td>${r.run_id}</td><td>${r.iteration}</td><td>${r.goals_met_count}/${D.goals.length}</td><td>${r.tests_passed}/${r.tests_total}</td><td>${mark(r.judge_verdict)}</td><td>${mark(r.all_goals_met)}</td><td>${r.judge_agrees ? "oui" : "non"}</td><td class="num">${r.tokens}</td><td class="num">${r.seconds}</td></tr>`).join("");
+</script>
+</body>
+</html>
