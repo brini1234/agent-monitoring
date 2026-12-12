@@ -61,7 +61,12 @@ Options : `--runs`, `--max-iterations`, `--model`, `--seed`, `--out-dir`.
 - `dashboard.html` : tableau de bord généré (données incluses)
 - `kpi_runs.json` : journal des exécutions
 
+## Résultat de la simulation
+
+10 exécutions en mode `--simulate` : goal attainment 80 %, 3,9 itérations pour réussir, test pass rate 70 %, judge–test agreement 78 %.
+
 ## Limites
 
 - En mode `--simulate`, le comportement du LLM est simulé : les KPI illustrent le tableau de bord et ne mesurent pas un vrai modèle.
+- Le mode avec vrais appels LLM (clé OpenAI) n'a pas été testé.
 - L'exécution du code généré a lieu sur votre machine : à utiliser sur un cas d'usage de confiance.
